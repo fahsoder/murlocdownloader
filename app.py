@@ -1,13 +1,12 @@
 """
 YT Baixador - programa para buscar no YouTube e baixar vídeos/Shorts.
-Abre numa janela própria (Edge em modo app) e roda tudo só no seu PC.
+Abre no navegador padrão e roda tudo só no seu PC.
 """
 import json
 import os
 import re
 import shutil
 import socket
-import subprocess
 import sys
 import threading
 import time
@@ -264,30 +263,19 @@ def porta_ocupada():
 
 
 def abrir_janela(url):
-    """Abre o app numa janela própria usando o Edge (vem em todo Windows 10/11) em modo app."""
-    candidatos = []
-    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
-        if base:
-            candidatos += [Path(base) / "Microsoft/Edge/Application/msedge.exe",
-                           Path(base) / "Google/Chrome/Application/chrome.exe"]
-    for exe in candidatos:
-        if exe.exists():
-            perfil = DADOS / ("perfil-" + exe.stem)
-            flags = 0x08000000 if sys.platform.startswith("win") else 0  # CREATE_NO_WINDOW
-            subprocess.Popen([str(exe), f"--app={url}", f"--user-data-dir={perfil}", "--window-size=1320,860",
-                              "--no-first-run", "--no-default-browser-check"], creationflags=flags)
-            return
+    """Abre o app no navegador padrão do Windows."""
     webbrowser.open(url)
 
 
 def vigiar_janela():
-    """Encerra o programa quando a janela é fechada (ela para de mandar ping) e não há download rodando."""
+    """Encerra o programa quando a aba é fechada (ela para de mandar ping) e não há download rodando.
+    A margem é grande porque navegadores desaceleram abas em segundo plano (ping até 1x por minuto)."""
     while True:
         time.sleep(5)
         ultimo = estado["ultimo_ping"]
         with jobs_lock:
             ocupado = any(j["status"] in ("na fila", "baixando", "processando") for j in jobs.values())
-        if ultimo and time.time() - ultimo > 20 and not ocupado:
+        if ultimo and time.time() - ultimo > 180 and not ocupado:
             os._exit(0)
         if ultimo is None and time.time() - INICIO > 120:  # janela nunca abriu
             os._exit(0)

@@ -3,7 +3,7 @@
 Programa para Windows: busque no YouTube, assista e baixe vídeos e Shorts para o seu PC.
 
 ## Como usar
-Dê dois cliques em **YTBaixador.exe**. O app abre numa janela própria, sem precisar instalar nada.
+Dê dois cliques em **YTBaixador.exe**. O app abre numa aba do seu navegador padrão, sem precisar instalar nada.
 
 > Na primeira vez o Windows pode mostrar "O Windows protegeu o computador". Isso acontece porque o programa não é assinado digitalmente.
 > Clique em **Mais informações → Executar assim mesmo**.
@@ -13,7 +13,7 @@ Dê dois cliques em **YTBaixador.exe**. O app abre numa janela própria, sem pre
 - **Colar link**: aceita vídeo, Short, playlist ou canal (ex.: `youtube.com/@canal/shorts` lista os Shorts do canal).
 - **Assistir**: clique na miniatura.
 - **Baixar**: escolha a qualidade (Melhor, 1080p, 720p, 480p ou MP3) e clique em ⬇ Baixar.
-- Ao fechar a janela, o programa encerra sozinho (espera terminar os downloads em andamento).
+- Ao fechar a aba, o programa encerra sozinho em até 3 minutos (espera terminar os downloads em andamento).
 
 ## Onde ficam os arquivos
 `Downloads\YouTube\`, separados em `Videos`, `Shorts` e `Audio`.
