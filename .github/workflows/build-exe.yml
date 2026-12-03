@@ -3,7 +3,8 @@ name: Gerar YTBaixador.exe
 on:
   workflow_dispatch:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths-ignore: ["**.md"]
 
 permissions:
   contents: write
@@ -41,7 +42,13 @@ jobs:
           name: YTBaixador
           path: dist/YTBaixador.exe
       - name: Publicar release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: YT Baixador v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: |
+            Baixe o **YTBaixador.exe** abaixo e dê dois cliques. Não precisa instalar nada.
+            Se o Windows mostrar "O Windows protegeu o computador": **Mais informações → Executar assim mesmo**.
           files: dist/YTBaixador.exe

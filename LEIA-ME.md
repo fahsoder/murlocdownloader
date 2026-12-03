@@ -24,6 +24,6 @@ Quando aparecer o aviso azul no topo, feche e abra o programa de novo.
 
 ## Gerar o .exe (para quem mexe no código)
 O `.exe` é compilado automaticamente pelo GitHub Actions (`.github/workflows/build-exe.yml`) num Windows real.
-Ao criar uma tag `v*`, o `.exe` é publicado na página **Releases** do repositório.
+A cada envio para a `main`, um novo `.exe` é publicado na página **Releases** do repositório.
 
 > Baixe só conteúdo seu, livre ou que você tenha permissão de usar.
