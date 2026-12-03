@@ -1,4 +1,4 @@
-name: Gerar YTBaixador.exe
+name: Gerar YT Baixador (Windows e Mac)
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,8 +39,48 @@ jobs:
           Stop-Process $p.Id -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: YTBaixador
+          name: windows
           path: dist/YTBaixador.exe
+
+  mac-intel:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pillow
+      - name: Compilar
+        run: >
+          pyinstaller --noconfirm --windowed
+          --name YTBaixador --icon icone.ico
+          --osx-bundle-identifier com.murloc.ytbaixador
+          --add-data "templates:templates"
+          --collect-binaries imageio_ffmpeg
+          --collect-submodules yt_dlp
+          app.py
+      - name: Teste rápido (o app inicia e responde)
+        run: |
+          uname -m
+          dist/YTBaixador.app/Contents/MacOS/YTBaixador --sem-navegador &
+          sleep 20
+          curl -fsS -o /dev/null http://127.0.0.1:5055/
+          curl -fsS -X POST http://127.0.0.1:5055/api/sair
+      - name: Empacotar
+        run: ditto -c -k --keepParent dist/YTBaixador.app YTBaixador-Mac-Intel.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-intel
+          path: YTBaixador-Mac-Intel.zip
+
+  publicar:
+    needs: [windows, mac-intel]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
@@ -49,6 +89,11 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: true
           body: |
-            Baixe o **YTBaixador.exe** abaixo e dê dois cliques. Não precisa instalar nada.
-            Se o Windows mostrar "O Windows protegeu o computador": **Mais informações → Executar assim mesmo**.
-          files: dist/YTBaixador.exe
+            **Windows:** baixe o **YTBaixador.exe** e dê dois cliques.
+            Se aparecer "O Windows protegeu o computador": **Mais informações → Executar assim mesmo**.
+
+            **Mac (Intel):** baixe o **YTBaixador-Mac-Intel.zip**, abra o zip e arraste o **YTBaixador** para a pasta **Aplicativos**.
+            Na primeira vez o Mac bloqueia: abra **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim**.
+          files: |
+            windows/YTBaixador.exe
+            mac-intel/YTBaixador-Mac-Intel.zip

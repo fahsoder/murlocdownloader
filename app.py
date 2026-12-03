@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -20,7 +21,12 @@ from urllib.parse import quote
 APP_NOME = "YTBaixador"
 CONGELADO = getattr(sys, "frozen", False)  # True quando roda como .exe
 BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
-DADOS = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / APP_NOME
+if os.environ.get("LOCALAPPDATA"):
+    DADOS = Path(os.environ["LOCALAPPDATA"]) / APP_NOME
+elif sys.platform == "darwin":
+    DADOS = Path.home() / "Library" / "Application Support" / APP_NOME
+else:
+    DADOS = Path.home() / ".local" / "share" / APP_NOME
 DADOS.mkdir(parents=True, exist_ok=True)
 
 # --- yt-dlp atualizável: se houver uma versão baixada mais nova, ela tem prioridade
@@ -62,6 +68,8 @@ def procurar_now_editing():
     raizes += [p for p in Path.home().glob("OneDrive*")]
     if sys.platform.startswith("win"):
         raizes += [Path(f"{l}:\\") for l in "CDEFGHIJ" if Path(f"{l}:\\").exists()]
+    elif sys.platform == "darwin":
+        raizes += [p for p in Path("/Volumes").glob("*") if p.is_dir()]  # HDs externos
     vistos = set()
     for raiz in raizes:
         fila = [(raiz, 0)]
@@ -385,9 +393,16 @@ def escolher_pasta():
                                                  initialdir=str(atual or Path.home()), parent=root)
         root.destroy()
 
-    t = threading.Thread(target=dialogo)
-    t.start()
-    t.join()
+    if sys.platform == "darwin":  # no Mac a janela de pasta vem do próprio sistema
+        atual = pasta_destino() or Path.home()
+        script = (f'POSIX path of (choose folder with prompt "Onde salvar os downloads? (ex.: Now Editing)" '
+                  f'default location POSIX file "{atual}")')
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+        resultado["p"] = r.stdout.strip() if r.returncode == 0 else ""
+    else:
+        t = threading.Thread(target=dialogo)
+        t.start()
+        t.join()
     if resultado.get("p"):
         salvar_config(pasta=str(Path(resultado["p"])))
     p = pasta_destino()
