@@ -5,41 +5,45 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>YT Baixador</title>
 <style>
-  :root{--bg:#0f0f0f;--card:#1c1c1c;--card2:#272727;--txt:#f1f1f1;--sub:#aaa;--red:#ff0033;--ok:#2bb673;--err:#ff5c5c}
+  :root{--bg:#0f0f0f;--card:#1c1c1c;--card2:#272727;--txt:#f1f1f1;--sub:#aaa;--red:#ff0033;--ok:#2bb673;--err:#ff5c5c;--blue:#3ea6ff}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--txt);font-family:Roboto,Segoe UI,Arial,sans-serif}
-  header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:12px;align-items:center;padding:12px 20px;border-bottom:1px solid #222;flex-wrap:wrap}
+  header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:16px;align-items:center;padding:12px 20px;border-bottom:1px solid #222;flex-wrap:wrap}
   .logo{font-weight:700;font-size:20px;display:flex;align-items:center;gap:8px;white-space:nowrap}
   .logo b{background:var(--red);border-radius:8px;padding:2px 8px}
   form{flex:1;display:flex;min-width:260px;max-width:720px}
   form input{flex:1;background:#121212;border:1px solid #303030;color:var(--txt);padding:10px 14px;border-radius:40px 0 0 40px;font-size:15px;outline:none}
   form input:focus{border-color:#1c62b9}
   form button{background:var(--card2);border:1px solid #303030;border-left:0;color:var(--txt);padding:0 20px;border-radius:0 40px 40px 0;cursor:pointer;font-size:15px}
-  .tabs{display:flex;gap:8px}
-  .tab{background:var(--card2);border:0;color:var(--txt);padding:8px 14px;border-radius:8px;cursor:pointer;font-size:14px}
-  .tab.on{background:var(--txt);color:#000}
-  .btn{background:var(--card2);border:0;color:var(--txt);padding:8px 12px;border-radius:18px;cursor:pointer;font-size:13px}
+  .btn{background:var(--card2);border:0;color:var(--txt);padding:8px 12px;border-radius:18px;cursor:pointer;font-size:13px;white-space:nowrap}
   .btn:hover{background:#3a3a3a}
   .btn.red{background:var(--red)}
   .btn.red:hover{filter:brightness(1.15)}
+  .btn.audio{background:#2d3b55}
+  .btn.audio:hover{background:#3a4c6e}
   main{display:grid;grid-template-columns:1fr 340px;gap:20px;padding:20px}
   @media(max-width:900px){main{grid-template-columns:1fr}}
-  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;align-content:start}
-  #grid.shorts{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
-  .card{background:transparent;border-radius:12px;overflow:hidden}
+  #res{min-width:0}
+  h2{font-size:18px;margin:4px 0 12px;display:flex;align-items:center;gap:8px}
+  h2 .tag{background:var(--red);font-size:11px;padding:2px 6px;border-radius:4px}
+  .secao{margin-bottom:28px}
+  .linha-shorts{display:grid;grid-auto-flow:column;grid-auto-columns:190px;gap:14px;overflow-x:auto;padding-bottom:10px}
+  .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
   .thumb{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#222;cursor:pointer}
-  .shorts .thumb{aspect-ratio:9/16}
+  .short .thumb{aspect-ratio:9/16}
   .thumb img{width:100%;height:100%;object-fit:cover}
+  .thumb:hover::after{content:"▶";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:42px;background:rgba(0,0,0,.35)}
   .dur{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.8);font-size:12px;padding:2px 5px;border-radius:4px}
-  .badge{position:absolute;left:6px;top:6px;background:var(--red);font-size:11px;padding:2px 6px;border-radius:4px;font-weight:700}
   .info{padding:8px 2px}
   .titulo{font-size:14px;font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .meta{color:var(--sub);font-size:12px;margin-top:4px}
   .acoes{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}
   select{background:var(--card2);color:var(--txt);border:0;border-radius:18px;padding:7px 8px;font-size:13px}
   aside{background:var(--card);border-radius:12px;padding:14px;align-self:start;position:sticky;top:80px;max-height:calc(100vh - 100px);overflow:auto}
-  aside h3{margin:0 0 4px;font-size:16px}
-  .pasta{color:var(--sub);font-size:12px;word-break:break-all;margin-bottom:10px}
+  aside h3{margin:0 0 6px;font-size:16px}
+  .pasta{font-size:12px;word-break:break-all;margin-bottom:8px;color:var(--sub)}
+  .pasta b{color:var(--txt);font-weight:500}
+  .pasta.falta{color:var(--err)}
   .dl{background:var(--card2);border-radius:10px;padding:10px;margin-top:10px;font-size:13px}
   .dl .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bar{height:6px;background:#444;border-radius:3px;margin:6px 0;overflow:hidden}
@@ -47,15 +51,19 @@
   .dl.concluido .bar i{background:var(--ok)}
   .st{color:var(--sub);font-size:12px}
   .dl.erro .st{color:var(--err)}
+  .dl a{color:var(--blue);cursor:pointer;text-decoration:none}
+  .msg{color:var(--sub);padding:40px;text-align:center}
   #aviso{display:none;background:#1c62b9;padding:8px 20px;font-size:13px}
-  #msg{color:var(--sub);padding:40px;text-align:center;grid-column:1/-1}
-  #modal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:10}
+  #modal{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;z-index:10}
   #modal.on{display:flex}
-  #modal .box{width:min(1000px,94vw);position:relative}
-  #modal .box.vert{width:min(420px,94vw)}
-  #modal iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px}
-  #modal .vert iframe{aspect-ratio:9/16}
-  #modal .x{position:absolute;top:-40px;right:0}
+  #modal .box{width:min(1000px,94vw)}
+  #modal .box.vert{width:min(400px,94vw)}
+  #modal iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;display:block}
+  #modal .vert iframe{aspect-ratio:9/16;max-height:72vh;width:auto;margin:0 auto}
+  #modal .topo{display:flex;justify-content:flex-end;margin-bottom:8px}
+  #modal .rodape{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  #modal .rodape .titulo{flex:1;min-width:200px;font-size:15px}
+  #modal .rodape .btn{padding:10px 16px;font-size:14px}
   .spin{display:inline-block;width:18px;height:18px;border:3px solid #555;border-top-color:var(--red);border-radius:50%;animation:s 1s linear infinite;vertical-align:middle}
   @keyframes s{to{transform:rotate(360deg)}}
 </style>
@@ -64,109 +72,130 @@
 <header>
   <div class="logo"><b>▶</b> YT Baixador</div>
   <form id="f">
-    <input id="q" placeholder="Pesquise no YouTube ou cole um link (vídeo, short, playlist, canal)…" autofocus>
+    <input id="q" placeholder="Pesquise memes no YouTube ou cole um link…" autofocus>
     <button>Buscar</button>
   </form>
-  <div class="tabs">
-    <button class="tab on" data-t="videos">Vídeos</button>
-    <button class="tab" data-t="shorts">Shorts</button>
-  </div>
+  <button class="btn" id="sair" title="Fecha o programa por completo" style="margin-left:auto">⏻ Sair</button>
 </header>
-
 <div id="aviso"></div>
+
 <main>
-  <section id="grid"><div id="msg">Pesquise algo ou cole um link do YouTube para começar.</div></section>
+  <section id="res"><div class="msg">Pesquise algo ou cole um link do YouTube para começar.</div></section>
   <aside>
     <h3>Downloads</h3>
-    <div class="pasta">📁 {{ pasta }}</div>
-    <button class="btn" id="abrir">Abrir pasta</button>
+    <div class="pasta" id="pasta">…</div>
+    <button class="btn" id="abrir">📁 Abrir pasta</button>
+    <button class="btn" id="trocar">Trocar pasta</button>
     <div id="dls"></div>
   </aside>
 </main>
 
-<div id="modal"><div class="box"><button class="btn x" id="fechar">Fechar ✕</button><iframe allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div></div>
+<div id="modal">
+  <div class="box">
+    <div class="topo"><button class="btn" id="fechar">Fechar ✕</button></div>
+    <iframe allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+    <div class="rodape">
+      <div class="titulo"></div>
+      <select></select>
+      <button class="btn red" data-acao="video">⬇ Baixar vídeo</button>
+      <button class="btn audio" data-acao="mp3">♪ Baixar MP3</button>
+    </div>
+  </div>
+</div>
 
 <script>
 const $ = s => document.querySelector(s);
-let tipo = 'videos';
-
+const QUALIDADES = '<option value="melhor">Melhor qualidade</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option>';
 const fmtDur = s => { if (s == null) return ''; s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = String(s%60).padStart(2,'0'); return h ? `${h}:${String(m).padStart(2,'0')}:${x}` : `${m}:${x}`; };
 const fmtViews = v => v == null ? '' : (v >= 1e6 ? (v/1e6).toFixed(1).replace('.0','') + ' mi' : v >= 1e3 ? Math.round(v/1e3) + ' mil' : v) + ' visualizações';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
-document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.tab').forEach(x => x.classList.remove('on'));
-  b.classList.add('on'); tipo = b.dataset.t;
-  if ($('#q').value.trim()) buscar();
-});
 
 $('#f').onsubmit = e => { e.preventDefault(); buscar(); };
 
 async function buscar() {
   const q = $('#q').value.trim(); if (!q) return;
-  const grid = $('#grid');
-  grid.className = tipo === 'shorts' ? 'shorts' : '';
-  grid.innerHTML = '<div id="msg"><span class="spin"></span> Buscando…</div>';
+  const res = $('#res');
+  res.innerHTML = '<div class="msg"><span class="spin"></span> Buscando vídeos e Shorts…</div>';
   try {
-    const r = await fetch(`/api/buscar?tipo=${tipo}&q=${encodeURIComponent(q)}`);
-    const d = await r.json();
+    const d = await (await fetch(`/api/buscar?q=${encodeURIComponent(q)}`)).json();
     if (d.erro) throw new Error(d.erro);
-    if (!d.resultados.length) { grid.innerHTML = '<div id="msg">Nada encontrado.</div>'; return; }
-    if (d.resultados.every(v => v.short)) grid.className = 'shorts';
-    grid.innerHTML = '';
-    d.resultados.forEach(v => grid.appendChild(card(v)));
-  } catch (e) { grid.innerHTML = `<div id="msg">Erro: ${esc(e.message)}</div>`; }
+    res.innerHTML = '';
+    if (!d.videos.length && !d.shorts.length) { res.innerHTML = '<div class="msg">Nada encontrado.</div>'; return; }
+    if (d.shorts.length) res.appendChild(secao('Shorts', d.shorts, 'linha-shorts'));
+    if (d.videos.length) res.appendChild(secao('Vídeos', d.videos, 'grade'));
+  } catch (e) { res.innerHTML = `<div class="msg">Erro: ${esc(e.message)}</div>`; }
+}
+
+function secao(nome, itens, classe) {
+  const s = document.createElement('div');
+  s.className = 'secao';
+  s.innerHTML = `<h2>${nome === 'Shorts' ? '<span class="tag">SHORTS</span>' : ''}${nome} <span class="meta">(${itens.length})</span></h2><div class="${classe}"></div>`;
+  itens.forEach(v => s.lastChild.appendChild(card(v)));
+  return s;
 }
 
 function card(v) {
   const el = document.createElement('div');
-  el.className = 'card';
+  el.className = v.short ? 'card short' : 'card';
   el.innerHTML = `
-    <div class="thumb">
+    <div class="thumb" title="Assistir">
       <img loading="lazy" src="${v.thumb}" alt="">
-      ${v.short ? '<span class="badge">SHORT</span>' : ''}
       ${v.duracao ? `<span class="dur">${fmtDur(v.duracao)}</span>` : ''}
     </div>
     <div class="info">
       <div class="titulo" title="${esc(v.titulo)}">${esc(v.titulo)}</div>
       <div class="meta">${esc(v.canal)}${v.views != null ? ' • ' + fmtViews(v.views) : ''}</div>
       <div class="acoes">
-        <select>
-          <option value="melhor">Melhor qualidade</option>
-          <option value="1080">1080p</option>
-          <option value="720">720p</option>
-          <option value="480">480p</option>
-          <option value="mp3">Só áudio (MP3)</option>
-        </select>
-        <button class="btn red">⬇ Baixar</button>
+        <select>${QUALIDADES}</select>
+        <button class="btn red" title="Baixar vídeo">⬇ Vídeo</button>
+        <button class="btn audio" title="Baixar só o áudio em MP3">♪ MP3</button>
       </div>
     </div>`;
   el.querySelector('.thumb').onclick = () => assistir(v);
-  el.querySelector('.btn.red').onclick = () => baixar(v.url, el.querySelector('select').value, v.titulo);
+  el.querySelector('.btn.red').onclick = () => baixar(v, el.querySelector('select').value);
+  el.querySelector('.btn.audio').onclick = () => baixar(v, 'mp3');
   return el;
 }
 
+let atual = null;
 function assistir(v) {
+  atual = v;
   const m = $('#modal');
   m.querySelector('.box').classList.toggle('vert', !!v.short);
   m.querySelector('iframe').src = `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1`;
+  m.querySelector('.rodape .titulo').textContent = v.titulo;
+  m.querySelector('.rodape select').innerHTML = QUALIDADES;
   m.classList.add('on');
 }
+$('#modal [data-acao=video]').onclick = () => baixar(atual, $('#modal .rodape select').value);
+$('#modal [data-acao=mp3]').onclick = () => baixar(atual, 'mp3');
 const fecharModal = () => { $('#modal').classList.remove('on'); $('#modal iframe').src = ''; };
 $('#fechar').onclick = fecharModal;
 $('#modal').onclick = e => { if (e.target.id === 'modal') fecharModal(); };
 document.onkeydown = e => { if (e.key === 'Escape') fecharModal(); };
 
-async function baixar(url, qualidade, titulo) {
-  const r = await fetch('/api/baixar', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url, qualidade, titulo})});
+async function baixar(v, qualidade) {
+  if (!pastaAtual) { alert('Escolha primeiro a pasta onde salvar (botão "Trocar pasta").'); return; }
+  const r = await fetch('/api/baixar', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: v.url, qualidade, titulo: v.titulo})});
   const d = await r.json();
   if (d.erro) alert(d.erro);
   atualizar();
 }
 
+// ---- pasta de destino
+let pastaAtual = null;
+function mostrarPasta(p) {
+  pastaAtual = p;
+  const el = $('#pasta');
+  el.classList.toggle('falta', !p);
+  el.innerHTML = p ? `Salvando em:<br><b>📁 ${esc(p)}</b>` : 'Não achei a pasta <b>Now Editing</b>. Clique em "Trocar pasta" e escolha onde salvar.';
+}
+fetch('/api/pasta').then(r => r.json()).then(d => mostrarPasta(d.pasta));
+$('#trocar').onclick = async () => { const d = await (await fetch('/api/escolher-pasta', {method:'POST'})).json(); mostrarPasta(d.pasta); };
 $('#abrir').onclick = () => fetch('/api/abrir-pasta', {method:'POST'});
 
-const rotulo = {'na fila':'Na fila…', baixando:'Baixando', processando:'Juntando áudio e vídeo…', concluido:'✔ Concluído', erro:'✖ Erro'};
+// ---- lista de downloads
+const rotulo = {'na fila':'Na fila…', baixando:'Baixando', processando:'Finalizando…', concluido:'✔ Concluído', erro:'✖ Erro'};
 async function atualizar() {
   try {
     const lista = await (await fetch('/api/downloads')).json();
@@ -175,13 +204,16 @@ async function atualizar() {
         <div class="t" title="${esc(j.titulo)}">${esc(j.titulo)}</div>
         <div class="bar"><i style="width:${j.progresso}%"></i></div>
         <div class="st">${rotulo[j.status] || j.status} ${j.status === 'baixando' ? `${j.progresso}% ${esc(j.velocidade)} ${j.eta ? '• falta ' + esc(j.eta) : ''}` : ''}
-          ${j.status === 'erro' ? '<br>' + esc(j.erro).slice(0, 200) : ''} • ${j.qualidade === 'mp3' ? 'MP3' : j.qualidade}</div>
+          • ${esc(j.sufixo || (j.qualidade === 'mp3' ? 'MP3' : j.qualidade))}
+          ${j.status === 'concluido' ? ` • <a data-id="${j.id}">Mostrar na pasta</a>` : ''}
+          ${j.status === 'erro' ? '<br>' + esc(j.erro).slice(0, 220) : ''}</div>
       </div>`).join('');
   } catch {}
 }
+$('#dls').onclick = e => { const id = e.target.dataset.id; if (id) fetch('/api/mostrar-arquivo', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id})}); };
 setInterval(atualizar, 1000);
 
-// mantém o programa vivo enquanto a janela está aberta + aviso de atualização do yt-dlp
+// ---- mantém o programa vivo enquanto a aba está aberta + aviso de atualização do yt-dlp
 async function ping() {
   try {
     const d = await (await fetch('/api/ping', {method:'POST'})).json();
@@ -189,6 +221,14 @@ async function ping() {
   } catch {}
 }
 ping(); setInterval(ping, 5000);
+// ao fechar a aba, avisa o programa para encerrar e liberar o .exe
+addEventListener('pagehide', () => navigator.sendBeacon('/api/fechando'));
+$('#sair').onclick = async () => {
+  const ativos = [...document.querySelectorAll('.dl.baixando, .dl.processando, .dl[class~="na"]')].length;
+  if (ativos && !confirm('Tem download em andamento. Sair mesmo assim?')) return;
+  await fetch('/api/sair', {method:'POST'}).catch(() => {});
+  document.body.innerHTML = '<div class="msg">YT Baixador foi fechado. Pode fechar esta aba.</div>';
+};
 </script>
 </body>
 </html>

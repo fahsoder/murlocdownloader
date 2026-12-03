@@ -9,14 +9,18 @@ Dê dois cliques em **YTBaixador.exe**. O app abre numa aba do seu navegador pad
 > Clique em **Mais informações → Executar assim mesmo**.
 
 ## Funções
-- **Buscar**: digite um termo e escolha a aba **Vídeos** ou **Shorts**.
-- **Colar link**: aceita vídeo, Short, playlist ou canal (ex.: `youtube.com/@canal/shorts` lista os Shorts do canal).
-- **Assistir**: clique na miniatura.
-- **Baixar**: escolha a qualidade (Melhor, 1080p, 720p, 480p ou MP3) e clique em ⬇ Baixar.
-- Ao fechar a aba, o programa encerra sozinho em até 3 minutos (espera terminar os downloads em andamento).
+- **Buscar**: digite um termo e os resultados aparecem separados em **Shorts** e **Vídeos**.
+- **Colar link**: aceita vídeo, Short, playlist ou canal.
+- **Assistir**: clique na miniatura. Os botões de download também ficam embaixo do player.
+- **⬇ Vídeo**: baixa na qualidade escolhida (Melhor, 1080p, 720p, 480p).
+- **♪ MP3**: baixa só o áudio, em MP3.
+- **⏻ Sair**: fecha o programa. Fechar a aba também fecha o programa em poucos segundos (espera terminar os downloads em andamento).
 
 ## Onde ficam os arquivos
-`Downloads\YouTube\`, separados em `Videos`, `Shorts` e `Audio`.
+Direto na pasta **Now Editing**. O programa procura essa pasta sozinho na primeira vez; se não achar, clique em **Trocar pasta** e escolha.
+
+O nome do arquivo leva a qualidade no final, ex.: `Meme do gato [1080p].mp4`, `Meme do gato [720p].mp4`, `Meme do gato [MP3].mp3`.
+Baixar de novo na mesma qualidade cria `Meme do gato [1080p] (2).mp4`. Nada é sobrescrito nem pulado.
 
 ## Atualização automática
 O YouTube muda com frequência. Ao abrir, o programa baixa sozinho a versão mais nova do motor de download (yt-dlp).

@@ -39,8 +39,63 @@ except Exception:  # noqa: BLE001  zip corrompido -> volta para a versão embuti
 
 from flask import Flask, jsonify, render_template, request  # noqa: E402
 
-DOWNLOAD_DIR = Path(os.environ.get("YTB_PASTA", Path.home() / "Downloads" / "YouTube"))
-DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+CONFIG = DADOS / "config.json"
+
+
+def ler_config():
+    try:
+        return json.loads(CONFIG.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def salvar_config(**kw):
+    c = ler_config() | kw
+    CONFIG.write_text(json.dumps(c, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def procurar_now_editing():
+    """Procura uma pasta chamada 'Now Editing' nos lugares comuns do PC (até 2 níveis)."""
+    alvo = "now editing"
+    raizes = [Path.home()]
+    raizes += [Path.home() / n for n in ("Desktop", "Documents", "Videos", "Downloads", "OneDrive")]
+    raizes += [p for p in Path.home().glob("OneDrive*")]
+    if sys.platform.startswith("win"):
+        raizes += [Path(f"{l}:\\") for l in "CDEFGHIJ" if Path(f"{l}:\\").exists()]
+    vistos = set()
+    for raiz in raizes:
+        fila = [(raiz, 0)]
+        while fila:
+            d, nivel = fila.pop(0)
+            if d in vistos:
+                continue
+            vistos.add(d)
+            try:
+                filhos = [f for f in d.iterdir() if f.is_dir() and not f.name.startswith(("$", "."))]
+            except Exception:  # noqa: BLE001
+                continue
+            for f in filhos:
+                if f.name.strip().lower() == alvo:
+                    return f
+                if nivel < 1:
+                    fila.append((f, nivel + 1))
+    return None
+
+
+def pasta_destino():
+    """Pasta onde os arquivos são salvos. Retorna None se ainda não foi escolhida/encontrada."""
+    if os.environ.get("YTB_PASTA"):
+        return Path(os.environ["YTB_PASTA"])
+    p = ler_config().get("pasta")
+    if p and Path(p).is_dir():
+        return Path(p)
+    achada = procurar_now_editing()
+    if achada:
+        salvar_config(pasta=str(achada))
+        return achada
+    return None
+
+
 PORT = int(os.environ.get("YTB_PORTA", "5055"))
 
 app = Flask(__name__, template_folder=str(BASE_DIR / "templates"))
@@ -127,43 +182,58 @@ URL_RE = re.compile(r"^(https?://)?(www\.|m\.)?(youtube\.com|youtu\.be|music\.yo
 
 @app.get("/")
 def index():
-    return render_template("index.html", pasta=str(DOWNLOAD_DIR))
+    return render_template("index.html")
+
+
+def _listar(alvo, qtd):
+    o = opts_base() | {"extract_flat": "in_playlist", "noplaylist": False, "playlistend": qtd}
+    with yt_dlp.YoutubeDL(o) as ydl:
+        info = ydl.extract_info(alvo, download=False)
+    entradas = info.get("entries") if info.get("entries") is not None else [info]
+    return [normalizar(e) for e in entradas
+            if e and e.get("id") and e.get("ie_key") in (None, "Youtube") and len(e["id"]) == 11]
 
 
 @app.get("/api/buscar")
 def buscar():
+    """Busca vídeos e Shorts ao mesmo tempo e devolve as duas listas."""
     q = (request.args.get("q") or "").strip()
-    tipo = request.args.get("tipo", "videos")  # videos | shorts
-    qtd = min(int(request.args.get("qtd", 24)), 60)
     if not q:
-        return jsonify(resultados=[])
+        return jsonify(videos=[], shorts=[])
 
-    if URL_RE.match(q):
-        alvo = q if q.startswith("http") else "https://" + q
-    elif tipo == "shorts":
-        # filtro de busca do YouTube "Shorts" (sp=EgIQCQ== -> tipo Shorts)
-        alvo = "https://www.youtube.com/results?search_query=" + quote(q) + "&sp=EgIQCQ%3D%3D"
-    else:
-        alvo = f"ytsearch{qtd}:{q}"
+    if URL_RE.match(q):  # link colado
+        try:
+            itens = _listar(q if q.startswith("http") else "https://" + q, 60)
+        except Exception as e:  # noqa: BLE001
+            return jsonify(erro=str(e)), 400
+        return jsonify(videos=[i for i in itens if not i["short"]], shorts=[i for i in itens if i["short"]])
 
-    o = opts_base() | {"extract_flat": "in_playlist", "noplaylist": False, "playlistend": qtd}
-    try:
-        with yt_dlp.YoutubeDL(o) as ydl:
-            info = ydl.extract_info(alvo, download=False)
-    except Exception as e:  # noqa: BLE001
-        return jsonify(erro=str(e)), 400
+    res, erros = {}, []
 
-    entradas = info.get("entries") if info.get("entries") is not None else [info]
-    res = []
-    for e in entradas:
-        if not e or not e.get("id") or e.get("ie_key") not in (None, "Youtube"):
-            continue
-        r = normalizar(e)
-        if tipo == "shorts" and not URL_RE.match(q):
-            r["short"] = True
-            r["url"] = f"https://www.youtube.com/shorts/{r['id']}"
-        res.append(r)
-    return jsonify(resultados=res[:qtd])
+    def rodar(chave, alvo, qtd):
+        try:
+            res[chave] = _listar(alvo, qtd)
+        except Exception as e:  # noqa: BLE001
+            erros.append(str(e))
+            res[chave] = []
+
+    # filtro de busca do YouTube "Tipo: Shorts" (sp=EgIQCQ==)
+    t1 = threading.Thread(target=rodar, args=("v", f"ytsearch24:{q}", 24))
+    t2 = threading.Thread(target=rodar, args=("s", "https://www.youtube.com/results?search_query="
+                                              + quote(q) + "&sp=EgIQCQ%3D%3D", 24))
+    t1.start(); t2.start(); t1.join(); t2.join()  # noqa: E702
+
+    shorts, ids = [], set()
+    for i in res["s"] + [i for i in res["v"] if i["short"]]:
+        if i["id"] not in ids:
+            ids.add(i["id"])
+            i["short"] = True
+            i["url"] = f"https://www.youtube.com/shorts/{i['id']}"
+            shorts.append(i)
+    videos = [i for i in res["v"] if i["id"] not in ids]
+    if not videos and not shorts and erros:
+        return jsonify(erro=erros[0]), 400
+    return jsonify(videos=videos, shorts=shorts)
 
 
 # ---------------------------------------------------------------- download
@@ -173,6 +243,15 @@ FORMATOS = {
     "720": "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b",
     "480": "bv*[height<=480][ext=mp4]+ba[ext=m4a]/bv*[height<=480]+ba/b[height<=480]/b",
 }
+
+
+def nome_livre(pasta, base, ext):
+    """'base.ext', ou 'base (2).ext', 'base (3).ext'... para nunca sobrescrever nem pular."""
+    n, nome = 1, f"{base}.{ext}"
+    while (pasta / nome).exists():
+        n += 1
+        nome = f"{base} ({n}).{ext}"
+    return pasta / nome
 
 
 def executar_download(job_id, url, qualidade):
@@ -189,27 +268,46 @@ def executar_download(job_id, url, qualidade):
             elif d["status"] == "finished":
                 j["status"] = "processando"
 
-    sub = "Shorts" if "/shorts/" in url else ("Audio" if qualidade == "mp3" else "Videos")
-    o = opts_base() | {
-        "outtmpl": str(DOWNLOAD_DIR / sub / "%(title).150B [%(id)s].%(ext)s"),
-        "progress_hooks": [hook],
-        "windowsfilenames": True,
-        "noprogress": True,
-    }
-    if qualidade == "mp3":
-        o |= {
-            "format": "ba/b",
-            "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}],
-        }
-    else:
-        o |= {"format": FORMATOS.get(qualidade, FORMATOS["melhor"]), "merge_output_format": "mp4"}
-
     try:
+        pasta = pasta_destino()
+        if not pasta:
+            raise RuntimeError("Escolha a pasta de destino (botão 'Trocar pasta').")
+        pasta.mkdir(parents=True, exist_ok=True)
+        audio = qualidade == "mp3"
+        o = opts_base() | {"windowsfilenames": True, "noprogress": True, "progress_hooks": [hook],
+                           "overwrites": True, "cachedir": str(DADOS / "cache")}
+        if audio:
+            o |= {"format": "ba/b",
+                  "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}]}
+        else:
+            o |= {"format": FORMATOS.get(qualidade, FORMATOS["melhor"]), "merge_output_format": "mp4"}
+
+        # 1º passo: descobre título e a qualidade real que será baixada
         with yt_dlp.YoutubeDL(o) as ydl:
-            info = ydl.extract_info(url, download=True)
-            caminho = info.get("requested_downloads", [{}])[0].get("filepath") or ydl.prepare_filename(info)
+            info = ydl.extract_info(url, download=False)
+            titulo = info.get("title") or info["id"]
+            altura = info.get("height") or (int(qualidade) if qualidade.isdigit() else None)
+            sufixo = "MP3" if audio else (f"{altura}p" if altura else qualidade)
+            seguro = yt_dlp.utils.sanitize_filename(titulo, restricted=False)[:150].strip()
+        ext = "mp3" if audio else "mp4"
+        destino = nome_livre(pasta, f"{seguro} [{sufixo}]", ext)
         with jobs_lock:
-            jobs[job_id].update(status="concluido", progresso=100, arquivo=caminho, titulo=info.get("title", url))
+            jobs[job_id].update(titulo=titulo, sufixo=sufixo)
+
+        # 2º passo: baixa com o nome exato (arquivos temporários ficam numa pasta à parte)
+        tmp = DADOS / "tmp" / job_id
+        o |= {"paths": {"home": str(pasta), "temp": str(tmp)},
+              "outtmpl": destino.stem.replace("%", "%%") + ".%(ext)s"}
+        with yt_dlp.YoutubeDL(o) as ydl:
+            final = ydl.process_ie_result(info, download=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+        real = (final.get("requested_downloads") or [{}])[0].get("filepath")
+        if real and Path(real).exists():
+            destino = Path(real)
+        if not destino.exists():
+            raise RuntimeError("O download terminou mas o arquivo não apareceu na pasta.")
+        with jobs_lock:
+            jobs[job_id].update(status="concluido", progresso=100, arquivo=str(destino))
     except Exception as e:  # noqa: BLE001
         with jobs_lock:
             jobs[job_id].update(status="erro", erro=str(e))
@@ -235,25 +333,93 @@ def listar_downloads():
         return jsonify(list(jobs.values())[::-1])
 
 
+def _abrir(p, selecionar=False):
+    if sys.platform.startswith("win"):
+        if selecionar:
+            os.system(f'explorer /select,"{p}"')  # noqa: S605
+        else:
+            os.startfile(p)  # noqa: S606
+    elif sys.platform == "darwin":
+        os.system(f'open {"-R " if selecionar else ""}"{p}"')  # noqa: S605
+    else:
+        os.system(f'xdg-open "{Path(p).parent if selecionar else p}" >/dev/null 2>&1 &')  # noqa: S605
+
+
 @app.post("/api/abrir-pasta")
 def abrir_pasta():
-    p = str(DOWNLOAD_DIR)
-    try:
-        if sys.platform.startswith("win"):
-            os.startfile(p)  # noqa: S606
-        elif sys.platform == "darwin":
-            os.system(f'open "{p}"')  # noqa: S605
-        else:
-            os.system(f'xdg-open "{p}" >/dev/null 2>&1 &')  # noqa: S605
-    except Exception as e:  # noqa: BLE001
-        return jsonify(erro=str(e)), 500
+    p = pasta_destino()
+    if not p:
+        return jsonify(erro="Nenhuma pasta escolhida"), 400
+    _abrir(str(p))
     return jsonify(ok=True)
+
+
+@app.post("/api/mostrar-arquivo")
+def mostrar_arquivo():
+    job = jobs.get((request.get_json(force=True) or {}).get("id"))
+    if not job or not job.get("arquivo"):
+        return jsonify(erro="arquivo não encontrado"), 404
+    _abrir(job["arquivo"], selecionar=True)
+    return jsonify(ok=True)
+
+
+@app.get("/api/pasta")
+def ver_pasta():
+    p = pasta_destino()
+    return jsonify(pasta=str(p) if p else None)
+
+
+@app.post("/api/escolher-pasta")
+def escolher_pasta():
+    """Abre a janela do Windows para escolher a pasta de destino."""
+    resultado = {}
+
+    def dialogo():
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        atual = pasta_destino()
+        resultado["p"] = filedialog.askdirectory(title="Onde salvar os downloads? (ex.: Now Editing)",
+                                                 initialdir=str(atual or Path.home()), parent=root)
+        root.destroy()
+
+    t = threading.Thread(target=dialogo)
+    t.start()
+    t.join()
+    if resultado.get("p"):
+        salvar_config(pasta=str(Path(resultado["p"])))
+    p = pasta_destino()
+    return jsonify(pasta=str(p) if p else None)
+
+
+# identifica este .exe: se abrirem outro .exe (versão nova), o antigo sai da frente
+IDENTIDADE = f"{sys.executable}|{Path(sys.executable).stat().st_mtime}" if CONGELADO else f"dev|{__file__}"
 
 
 @app.post("/api/ping")
 def ping():
     estado["ultimo_ping"] = time.time()
     return jsonify(atualizacao=estado["atualizacao"], ytdlp=yt_dlp.version.__version__)
+
+
+@app.get("/api/identidade")
+def identidade():
+    return jsonify(id=IDENTIDADE)
+
+
+@app.post("/api/fechando")
+def fechando():
+    """A aba avisa que foi fechada (ou recarregada; nesse caso o ping volta em seguida)."""
+    estado["fechando_em"] = time.time()
+    return ("", 204)
+
+
+@app.post("/api/sair")
+def sair():
+    threading.Timer(0.5, lambda: os._exit(0)).start()
+    return jsonify(ok=True)
 
 
 # ---------------------------------------------------------------- janela
@@ -268,16 +434,19 @@ def abrir_janela(url):
 
 
 def vigiar_janela():
-    """Encerra o programa quando a aba é fechada (ela para de mandar ping) e não há download rodando.
-    A margem é grande porque navegadores desaceleram abas em segundo plano (ping até 1x por minuto)."""
+    """Encerra o programa (e libera o .exe) quando a aba é fechada e não há download rodando."""
     while True:
-        time.sleep(5)
-        ultimo = estado["ultimo_ping"]
+        time.sleep(2)
+        agora, ultimo, fechou = time.time(), estado["ultimo_ping"], estado.get("fechando_em")
         with jobs_lock:
             ocupado = any(j["status"] in ("na fila", "baixando", "processando") for j in jobs.values())
-        if ultimo and time.time() - ultimo > 180 and not ocupado:
+        if ocupado:
+            continue
+        if fechou and (ultimo or 0) < fechou and agora - fechou > 6:  # aba fechada e não voltou
             os._exit(0)
-        if ultimo is None and time.time() - INICIO > 120:  # janela nunca abriu
+        if ultimo and agora - ultimo > 150:  # segurança: aba sumiu sem avisar
+            os._exit(0)
+        if ultimo is None and agora - INICIO > 120:  # aba nunca abriu
             os._exit(0)
 
 
@@ -285,10 +454,23 @@ INICIO = time.time()
 
 if __name__ == "__main__":
     url = f"http://127.0.0.1:{PORT}"
-    if porta_ocupada():  # já está aberto: só mostra outra janela
-        abrir_janela(url)
-        sys.exit(0)
-    print(f"\n  YT Baixador rodando em {url}\n  Arquivos salvos em: {DOWNLOAD_DIR}\n")
+    if porta_ocupada():
+        try:  # é este mesmo programa? então só abre outra aba
+            outro = json.load(urllib.request.urlopen(url + "/api/identidade", timeout=3))["id"]
+        except Exception:  # noqa: BLE001
+            outro = None
+        if outro == IDENTIDADE:
+            abrir_janela(url)
+            sys.exit(0)
+        try:  # é uma versão diferente: pede para ela fechar
+            urllib.request.urlopen(urllib.request.Request(url + "/api/sair", method="POST"), timeout=3)
+        except Exception:  # noqa: BLE001
+            pass
+        for _ in range(20):
+            time.sleep(0.5)
+            if not porta_ocupada():
+                break
+    print(f"\n  YT Baixador rodando em {url}\n  Arquivos salvos em: {pasta_destino()}\n")
     threading.Thread(target=checar_atualizacao, daemon=True).start()
     threading.Thread(target=vigiar_janela, daemon=True).start()
     if "--sem-navegador" not in sys.argv:
